@@ -26,18 +26,26 @@ _PROVIDER_PATTERNS: list[tuple[str, re.Pattern]] = [
     ("Private key block", re.compile(r"-----BEGIN (RSA |EC |OPENSSH |DSA |)PRIVATE KEY-----")),
 ]
 
-_GENERIC_CREDENTIAL_RE = re.compile(
-    # No leading \b: real identifiers are routinely underscore-prefixed
-    # (db_password, admin_secret) and underscore counts as a word character,
-    # so a leading \b would never see a boundary there and the keyword would
-    # silently fail to match the common case.
-    r"(?i)(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b"
-    r"\s*[:=]\s*['\"]([^'\"\s]{6,})['\"]"
-)
+# No leading \b: real identifiers are routinely underscore-prefixed
+# (db_password, admin_secret) and underscore counts as a word character,
+# so a leading \b would never see a boundary there and the keyword would
+# silently fail to match the common case.
+_CREDENTIAL_NAME = r"(?i)(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*"
+
+_GENERIC_CREDENTIAL_RE = re.compile(_CREDENTIAL_NAME + r"['\"]([^'\"\s]{6,})['\"]")
+
+# Unquoted form (KEY=value in .env, key: value in YAML). Only trusted in
+# config-style files: in code, an unquoted right-hand side is an expression
+# (get_password(), settings.API_KEY), not a literal. The value must start
+# with a letter or digit, so $VAR, ${VAR}, <placeholder> and YAML !tags are
+# never read as a secret.
+_UNQUOTED_CREDENTIAL_RE = re.compile(_CREDENTIAL_NAME + r"([A-Za-z0-9][^\s'\"#]{5,})")
+
+_CONFIG_SUFFIXES = {".env", ".yml", ".yaml", ".ini", ".cfg", ".conf", ".sh"}
 
 _PLACEHOLDER_RE = re.compile(
     r"(?i)^(changeme|change_me|xxx+|todo|example|placeholder|your[_-]?\w+[_-]?here|"
-    r"<.*>|\$\{.*\}|none|null)$"
+    r"<.*>|\$\{.*\}|none|null|true|false|yes|no|enabled|disabled)$"
 )
 
 _ENV_LOOKUP_HINTS = ("os.environ", "os.getenv", "process.env", "ENV[", "getenv(")
@@ -69,9 +77,8 @@ class HardcodedSecretsCheck(Check):
                             )
                         )
 
-                generic = _GENERIC_CREDENTIAL_RE.search(line)
-                if generic:
-                    value = generic.group(2)
+                value = _literal_credential_value(line, path)
+                if value is not None:
                     if not _PLACEHOLDER_RE.match(value):
                         findings.append(
                             make_finding(
@@ -82,6 +89,26 @@ class HardcodedSecretsCheck(Check):
                             )
                         )
         return findings
+
+
+def _is_config_file(path: Path) -> bool:
+    name = path.name.lower()
+    return (
+        path.suffix.lower() in _CONFIG_SUFFIXES
+        or name.startswith(".env")
+        or name == "dockerfile"
+        or name.startswith("dockerfile.")
+        or name.endswith(".dockerfile")
+    )
+
+
+def _literal_credential_value(line: str, path: Path) -> str | None:
+    """The literal value assigned to a credential-shaped name on this line,
+    quoted anywhere or unquoted in a config-style file; None if neither."""
+    match = _GENERIC_CREDENTIAL_RE.search(line)
+    if match is None and _is_config_file(path):
+        match = _UNQUOTED_CREDENTIAL_RE.search(line)
+    return match.group(2) if match else None
 
 
 def _redact(value: str) -> str:
