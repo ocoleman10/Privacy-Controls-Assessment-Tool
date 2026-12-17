@@ -16,6 +16,7 @@ from scanner.checks.encryption import EncryptionAtRestCheck
 from scanner.checks.env_files import EnvFileCheck
 from scanner.checks.permissions import PermissionsCheck
 from scanner.checks.pii_logs import PiiInLogsCheck
+from scanner.checks.secret_logs import SecretInLogsCheck
 from scanner.checks.secrets import HardcodedSecretsCheck
 from scanner.finding import Finding
 
@@ -25,6 +26,7 @@ def default_checks(online: bool = False) -> list:
         HardcodedSecretsCheck(),
         EnvFileCheck(),
         PiiInLogsCheck(),
+        SecretInLogsCheck(),
         UnpinnedDependencyCheck(),
         VulnerableDependencyCheck(offline=not online),
         PermissionsCheck(),

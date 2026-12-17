@@ -118,6 +118,38 @@ CATALOG: dict[str, CheckMeta] = {
         ),
         estimated_effort="Medium (requires touching each call site and a log-retention review)",
     ),
+    "PCAT-SECRET-LOG": CheckMeta(
+        check_id="PCAT-SECRET-LOG",
+        title="Credential or token written to logs",
+        default_severity=Severity.HIGH,
+        control_refs=[
+            ControlRef(
+                "NIST CSF 2.0",
+                "PR.AA-01",
+                "Identities and credentials for authorized users, services, "
+                "and hardware are managed by the organization",
+            ),
+            ControlRef(
+                "NIST CSF 2.0",
+                "PR.DS-01",
+                "The confidentiality, integrity, and availability of "
+                "data-at-rest are protected",
+            ),
+            ControlRef(
+                "CIS Controls v8",
+                "16.12",
+                "Implement Code-Level Security Checks",
+            ),
+        ],
+        remediation=(
+            "Stop logging the value (log that a token was used, or a short "
+            "non-reversible fingerprint of it, never the token itself). "
+            "Treat every credential that already reached a log as exposed: "
+            "rotate it, then purge or restrict access to the affected log "
+            "files and any copies shipped to a log aggregation service."
+        ),
+        estimated_effort="Low (fix the call site and rotate); Medium if logs were shipped to third-party storage",
+    ),
     "PCAT-DEP-UNPINNED": CheckMeta(
         check_id="PCAT-DEP-UNPINNED",
         title="Unpinned dependency version",
