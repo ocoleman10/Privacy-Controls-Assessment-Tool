@@ -15,7 +15,7 @@ from pathlib import Path
 
 from scanner.checks.base import Check, make_finding
 from scanner.finding import Finding
-from scanner.util import iter_text_files, read_text_safe, relative_asset_path
+from scanner.util import is_dockerfile, iter_text_files, read_text_safe, relative_asset_path
 
 CHECK_ID = "PCAT-SECRET"
 
@@ -105,13 +105,10 @@ class HardcodedSecretsCheck(Check):
 
 
 def _is_config_file(path: Path) -> bool:
-    name = path.name.lower()
     return (
         path.suffix.lower() in _CONFIG_SUFFIXES
-        or name.startswith(".env")
-        or name == "dockerfile"
-        or name.startswith("dockerfile.")
-        or name.endswith(".dockerfile")
+        or path.name.lower().startswith(".env")
+        or is_dockerfile(path)
     )
 
 

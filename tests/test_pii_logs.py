@@ -18,3 +18,9 @@ def test_ignores_pii_shaped_values_outside_a_log_call(tmp_path):
 
     findings = PiiInLogsCheck().run(tmp_path)
     assert findings == []
+
+
+def test_skips_markdown_docs(tmp_path):
+    (tmp_path / "README.md").write_text('Bad: `logger.info("ssn %s", ssn)`\n')
+
+    assert PiiInLogsCheck().run(tmp_path) == []

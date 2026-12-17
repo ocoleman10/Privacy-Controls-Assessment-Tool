@@ -128,3 +128,27 @@ def test_provider_key_is_flagged_even_on_an_env_lookup_line(tmp_path):
 
     findings = HardcodedSecretsCheck().run(tmp_path)
     assert any("AWS Access Key ID" in f.evidence for f in findings)
+
+
+def test_scans_docs_html_sql_and_every_dockerfile_name(tmp_path):
+    quoted = 'API_KEY = "abc123def"\n'
+    for name in ["README.md", "page.html", "seed.sql"]:
+        (tmp_path / name).write_text(quoted)
+    # Dockerfiles are config-style, so the unquoted ENV form counts there.
+    # The lowercase one sits in its own folder: Windows filenames are
+    # case-insensitive, so "Dockerfile" and "dockerfile" would be one file.
+    (tmp_path / "lower").mkdir()
+    for name in ["Dockerfile", "lower/dockerfile", "Dockerfile.prod", "api.dockerfile"]:
+        (tmp_path / name).write_text("ENV OPENSKY_CLIENT_SECRET=abc123def\n")
+
+    findings = HardcodedSecretsCheck().run(tmp_path)
+    assert sorted(f.affected_asset.replace("\\", "/") for f in findings) == sorted(
+        ["README.md", "page.html", "seed.sql", "Dockerfile", "lower/dockerfile", "Dockerfile.prod", "api.dockerfile"]
+    )
+
+
+def test_names_that_only_contain_dockerfile_are_not_scanned(tmp_path):
+    for name in ["mydockerfile", "Dockerfiles"]:
+        (tmp_path / name).write_text("ENV OPENSKY_CLIENT_SECRET=abc123def\n")
+
+    assert HardcodedSecretsCheck().run(tmp_path) == []
