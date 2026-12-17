@@ -32,3 +32,30 @@ jobs:
           python cli.py scanner --fail-on high
           python cli.py controls --fail-on high
           python cli.py cli.py --fail-on high
+
+  action-self-test:
+    # Runs this repo's action.yml the way other repos will, and proves the
+    # gate works both ways: clean source passes, the fixture fails.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Action passes on clean source
+        uses: ./
+        with:
+          path: scanner
+          fail-on: low
+
+      - name: Action fails on the vulnerable fixture
+        id: fixture
+        uses: ./
+        continue-on-error: true
+        with:
+          path: sample_target
+          fail-on: low
+
+      - name: Check the fixture scan failed the gate
+        if: steps.fixture.outcome != 'failure'
+        run: |
+          echo "Expected the sample_target scan to fail the gate, but it passed."
+          exit 1

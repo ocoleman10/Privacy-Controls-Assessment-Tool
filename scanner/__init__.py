@@ -7,4 +7,4 @@ emits a consulting-style findings report.
 Scope: only ever run this against systems you own. See README.md.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.1.0"
