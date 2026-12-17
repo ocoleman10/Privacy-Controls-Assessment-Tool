@@ -82,3 +82,49 @@ def test_on_off_words_are_not_secrets(tmp_path):
     (tmp_path / "settings.yml").write_text("auth_token: disabled\nsecret: enabled\n")
 
     assert HardcodedSecretsCheck().run(tmp_path) == []
+
+
+def test_plain_env_lookups_and_harmless_defaults_stay_quiet(tmp_path):
+    (tmp_path / "settings.py").write_text(
+        "\n".join(
+            [
+                'a = os.getenv("API_KEY")',
+                'b = os.getenv("API_KEY", "")',
+                'c = os.getenv("API_KEY", "changeme")',
+                'd = os.getenv("API_KEY", "abc12")',
+                'e = os.getenv("HOST", "localhost")',
+                'f = os.getenv("API_KEY", default=None)',
+            ]
+        )
+    )
+
+    assert HardcodedSecretsCheck().run(tmp_path) == []
+
+
+def test_flags_a_hardcoded_secret_used_as_an_env_lookup_default(tmp_path):
+    (tmp_path / "settings.py").write_text(
+        "\n".join(
+            [
+                'a = os.getenv("API_KEY", "abc123")',
+                "b = os.environ.get(\"DB_PASSWORD\", 'real-secret-value')",
+                'c = os.getenv("API_KEY", default="abc123def")',
+            ]
+        )
+    )
+    (tmp_path / "config.js").write_text('const key = process.env.API_KEY || "abc123def";\n')
+
+    findings = HardcodedSecretsCheck().run(tmp_path)
+    assert sorted((f.affected_asset, f.line) for f in findings) == [
+        ("config.js", 1),
+        ("settings.py", 1),
+        ("settings.py", 2),
+        ("settings.py", 3),
+    ]
+    assert all("environment lookup" in f.evidence for f in findings)
+
+
+def test_provider_key_is_flagged_even_on_an_env_lookup_line(tmp_path):
+    (tmp_path / "settings.py").write_text('k = os.getenv("AWS_KEY", "AKIAFAKEEXAMPLE00000")\n')
+
+    findings = HardcodedSecretsCheck().run(tmp_path)
+    assert any("AWS Access Key ID" in f.evidence for f in findings)

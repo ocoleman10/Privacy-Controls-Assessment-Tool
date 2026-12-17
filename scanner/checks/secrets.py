@@ -30,7 +30,8 @@ _PROVIDER_PATTERNS: list[tuple[str, re.Pattern]] = [
 # (db_password, admin_secret) and underscore counts as a word character,
 # so a leading \b would never see a boundary there and the keyword would
 # silently fail to match the common case.
-_CREDENTIAL_NAME = r"(?i)(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)\b\s*[:=]\s*"
+_CREDENTIAL_WORD = r"(?i)(password|passwd|secret|api[_-]?key|access[_-]?token|auth[_-]?token)"
+_CREDENTIAL_NAME = _CREDENTIAL_WORD + r"\b\s*[:=]\s*"
 
 _GENERIC_CREDENTIAL_RE = re.compile(_CREDENTIAL_NAME + r"['\"]([^'\"\s]{6,})['\"]")
 
@@ -50,6 +51,15 @@ _PLACEHOLDER_RE = re.compile(
 
 _ENV_LOOKUP_HINTS = ("os.environ", "os.getenv", "process.env", "ENV[", "getenv(")
 
+# A literal fallback inside an env lookup: os.getenv("KEY", "value"),
+# os.environ.get("KEY", default="value"), ENV.fetch("KEY", "value"), and
+# process.env.KEY || "value" (or ??). If the variable is unset in some
+# environment, that fallback is the credential actually in use.
+_ENV_DEFAULT_RE = re.compile(
+    r"(?:getenv|environ\.get|ENV\.fetch)\(\s*['\"]([^'\"]+)['\"]\s*,\s*(?:default\s*=\s*)?['\"]([^'\"\s]{6,})['\"]"
+    r"|process\.env\.(\w+)\s*(?:\|\||\?\?)\s*['\"]([^'\"\s]{6,})['\"]"
+)
+
 
 class HardcodedSecretsCheck(Check):
     check_id = CHECK_ID
@@ -62,9 +72,6 @@ class HardcodedSecretsCheck(Check):
                 continue
             rel = relative_asset_path(path, target)
             for lineno, line in enumerate(text.splitlines(), start=1):
-                if any(hint in line for hint in _ENV_LOOKUP_HINTS):
-                    continue
-
                 for label, pattern in _PROVIDER_PATTERNS:
                     match = pattern.search(line)
                     if match:
@@ -77,17 +84,23 @@ class HardcodedSecretsCheck(Check):
                             )
                         )
 
-                value = _literal_credential_value(line, path)
-                if value is not None:
-                    if not _PLACEHOLDER_RE.match(value):
-                        findings.append(
-                            make_finding(
-                                CHECK_ID,
-                                affected_asset=str(rel),
-                                evidence=f"Literal value assigned to a credential-shaped name: {_redact(value)}",
-                                line=lineno,
-                            )
+                if any(hint in line for hint in _ENV_LOOKUP_HINTS):
+                    # Reading from the environment is the right pattern, so
+                    # only a hardcoded fallback on this line is a finding.
+                    value = _env_default_value(line)
+                    label = "Hardcoded default in an environment lookup for a credential-shaped name"
+                else:
+                    value = _literal_credential_value(line, path)
+                    label = "Literal value assigned to a credential-shaped name"
+                if value is not None and not _PLACEHOLDER_RE.match(value):
+                    findings.append(
+                        make_finding(
+                            CHECK_ID,
+                            affected_asset=str(rel),
+                            evidence=f"{label}: {_redact(value)}",
+                            line=lineno,
                         )
+                    )
         return findings
 
 
@@ -109,6 +122,18 @@ def _literal_credential_value(line: str, path: Path) -> str | None:
     if match is None and _is_config_file(path):
         match = _UNQUOTED_CREDENTIAL_RE.search(line)
     return match.group(2) if match else None
+
+
+def _env_default_value(line: str) -> str | None:
+    """The literal fallback in an env lookup on this line, if the variable
+    being looked up has a credential-shaped name; None otherwise."""
+    match = _ENV_DEFAULT_RE.search(line)
+    if match is None:
+        return None
+    name = match.group(1) or match.group(3)
+    if not re.search(_CREDENTIAL_WORD, name):
+        return None
+    return match.group(2) or match.group(4)
 
 
 def _redact(value: str) -> str:
