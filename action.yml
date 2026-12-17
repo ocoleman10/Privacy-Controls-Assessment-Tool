@@ -1,0 +1,44 @@
+name: "PCAT Privacy and Controls Scan"
+description: "Scan a repo for privacy and security hygiene issues, mapped to NIST CSF 2.0 and CIS Controls v8, and fail the build on findings."
+author: "ocoleman10"
+
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  path:
+    description: "Path to scan, relative to the workspace."
+    required: false
+    default: "."
+  fail-on:
+    description: "Fail the step if any finding is at least this severe: critical, high, medium or low."
+    required: false
+    default: "low"
+  online:
+    description: "Set to true to also check pinned dependencies against osv.dev (needs network)."
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    # PCAT is stdlib-only, so setting up Python is the only install step.
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+
+    - name: Run PCAT
+      shell: bash
+      # Inputs go through env, never straight into the script, so a crafted
+      # input value can't inject shell commands.
+      env:
+        INPUT_PATH: ${{ inputs.path }}
+        INPUT_FAIL_ON: ${{ inputs.fail-on }}
+        INPUT_ONLINE: ${{ inputs.online }}
+      run: |
+        args=("$INPUT_PATH" --fail-on "$INPUT_FAIL_ON")
+        if [ "$INPUT_ONLINE" = "true" ]; then
+          args+=(--online)
+        fi
+        python "${{ github.action_path }}/cli.py" "${args[@]}"

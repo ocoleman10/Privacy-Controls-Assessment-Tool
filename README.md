@@ -56,6 +56,22 @@ Try it against the fixture that ships with this repo:
 py cli.py sample_target
 ```
 
+## Use in GitHub Actions
+
+PCAT ships as a GitHub Action. Add one step after `actions/checkout`:
+
+```yaml
+- uses: ocoleman10/Privacy-Controls-Assessment-Tool@v1.1.0
+  with:
+    path: .         # what to scan (default: .)
+    fail-on: low    # critical, high, medium or low (default: low)
+    online: false   # true adds the osv.dev check (default: false)
+```
+
+The step fails if any finding is at least as severe as `fail-on`, and the
+full report is printed in the job log. Pin to a release tag and let
+Dependabot open a PR when a new version ships.
+
 ## What it checks
 
 | Check | What it flags | Default severity |
