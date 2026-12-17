@@ -21,7 +21,7 @@ from scanner.util import iter_text_files, read_text_safe, relative_asset_path
 
 CHECK_ID = "PCAT-PII-LOG"
 
-_LOG_CALL_RE = re.compile(r"\b(print|log(ger)?\.(debug|info|warning|warn|error|critical|exception))\s*\(")
+LOG_CALL_RE = re.compile(r"\b(print|log(ger|ging)?\.(debug|info|warning|warn|error|critical|exception))\s*\(")
 
 _PII_LITERAL_PATTERNS: list[tuple[str, re.Pattern]] = [
     ("SSN", re.compile(r"\b\d{3}-\d{2}-\d{4}\b")),
@@ -41,13 +41,13 @@ class PiiInLogsCheck(Check):
 
     def run(self, target: Path) -> list[Finding]:
         findings: list[Finding] = []
-        for path in iter_text_files(target):
+        for path in iter_text_files(target, include_docs=False):
             text = read_text_safe(path)
             if text is None:
                 continue
             rel = relative_asset_path(path, target)
             for lineno, line in enumerate(text.splitlines(), start=1):
-                if not _LOG_CALL_RE.search(line):
+                if not LOG_CALL_RE.search(line):
                     continue
 
                 for label, pattern in _PII_LITERAL_PATTERNS:

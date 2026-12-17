@@ -15,7 +15,7 @@ synthetic and owned by this project.
 | --- | --- |
 | `app.py` | `PCAT-SECRET` (hardcoded AWS key + generic credential), `PCAT-PII-LOG` |
 | `db_config.py` | `PCAT-ENCRYPT` |
-| `.env` | `PCAT-ENV` (committed, tracked → Critical); also `PCAT-PERM` on POSIX only — see note below |
+| `.env` | `PCAT-ENV` (committed, tracked → Critical), `PCAT-SECRET` (unquoted `API_KEY=` value); also `PCAT-PERM` on POSIX only — see note below |
 | `.env.example` | Negative case for both `PCAT-ENV` and `PCAT-PERM` — must NOT be flagged by either |
 | `requirements.txt` | `PCAT-DEP-UNPINNED` |
 

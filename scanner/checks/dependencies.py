@@ -35,6 +35,16 @@ OSV_TIMEOUT_SECONDS = 5.0
 _PINNED_RE = re.compile(r"^([A-Za-z0-9._-]+)\s*==\s*([A-Za-z0-9.\-+]+)")
 
 
+def _is_requirements_file(path: Path) -> bool:
+    """requirements.txt plus its common variants: requirements-dev.txt,
+    requirements_test.txt, and any .txt inside a requirements/ directory.
+    Dev and test requirement files are just as much a part of what runs
+    (in CI, on a laptop) as the main one, so they get the same checks."""
+    if path.suffix != ".txt":
+        return False
+    return path.name.startswith("requirements") or path.parent.name == "requirements"
+
+
 def _parse_requirements_txt(text: str) -> list[tuple[int, str]]:
     """Return (line_number, requirement_line) for each real requirement line."""
     out = []
@@ -52,7 +62,7 @@ class UnpinnedDependencyCheck(Check):
     def run(self, target: Path) -> list[Finding]:
         findings: list[Finding] = []
         for path in iter_files(target):
-            if path.name != "requirements.txt":
+            if not _is_requirements_file(path):
                 continue
             text = read_text_safe(path)
             if text is None:
@@ -84,7 +94,7 @@ class VulnerableDependencyCheck(Check):
 
         packages: list[tuple[Path, int, str, str]] = []
         for path in iter_files(target):
-            if path.name != "requirements.txt":
+            if not _is_requirements_file(path):
                 continue
             text = read_text_safe(path)
             if text is None:

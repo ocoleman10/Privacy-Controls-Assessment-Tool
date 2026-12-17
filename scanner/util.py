@@ -28,7 +28,19 @@ TEXT_EXTENSIONS = {
     ".c", ".cpp", ".h", ".hpp", ".rs",
     ".yml", ".yaml", ".json", ".toml", ".ini", ".cfg", ".conf",
     ".env", ".txt", ".sh", ".ps1",
+    ".md", ".html", ".sql",
 }
+
+# Docs describe code and config rather than being it, so most checks skip
+# them. The secrets check still reads them: a key pasted into a README
+# leaks just by being there.
+DOC_EXTENSIONS = {".md"}
+
+
+def is_dockerfile(path: Path) -> bool:
+    """Dockerfile, Dockerfile.prod, api.dockerfile (any case)."""
+    name = path.name.lower()
+    return name == "dockerfile" or name.startswith("dockerfile.") or name.endswith(".dockerfile")
 
 
 def iter_files(target: Path) -> Iterator[Path]:
@@ -51,7 +63,7 @@ def iter_files(target: Path) -> Iterator[Path]:
         yield path
 
 
-def iter_text_files(target: Path) -> Iterator[Path]:
+def iter_text_files(target: Path, include_docs: bool = True) -> Iterator[Path]:
     """Like iter_files, but restricted to extensions worth scanning as text.
 
     A dotfile like `.env` has suffix "" and name ".env" — TEXT_EXTENSIONS
@@ -60,7 +72,9 @@ def iter_text_files(target: Path) -> Iterator[Path]:
     name in TEXT_EXTENSIONS (e.g. ".env") as text too.
     """
     for path in iter_files(target):
-        if path.suffix in TEXT_EXTENSIONS or path.name in TEXT_EXTENSIONS:
+        if not include_docs and path.suffix in DOC_EXTENSIONS:
+            continue
+        if path.suffix in TEXT_EXTENSIONS or path.name in TEXT_EXTENSIONS or is_dockerfile(path):
             yield path
 
 

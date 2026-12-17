@@ -60,13 +60,19 @@ py cli.py sample_target
 
 | Check | What it flags | Default severity |
 | --- | --- | --- |
-| `PCAT-SECRET` | Hardcoded secrets/API keys (provider-specific patterns plus a generic credential-shaped-name heuristic) | Critical |
+| `PCAT-SECRET` | Hardcoded secrets/API keys: provider-specific patterns plus a generic credential-shaped-name heuristic (quoted values anywhere; unquoted `KEY=value` / `key: value` in `.env`, YAML, config files and Dockerfiles; literal defaults like `os.getenv("API_KEY", "...")`) | Critical |
 | `PCAT-ENV` | Committed `.env` files (Critical if tracked by git, an already-realized leak; High if merely present and ungitignored) | High/Critical |
 | `PCAT-PII-LOG` | PII (literal or field-name-suggestive) written to log/print calls | High |
-| `PCAT-DEP-UNPINNED` | Dependencies not pinned to an exact version | Medium |
+| `PCAT-SECRET-LOG` | Credential-shaped values (`token`, `access_token`, `secret`, `password`, `api_key`, `authorization`) interpolated into log/print calls | High |
+| `PCAT-DEP-UNPINNED` | Dependencies not pinned to an exact version, in `requirements*.txt` and `requirements/*.txt` | Medium |
 | `PCAT-DEP-VULN` | Pinned dependencies with a known public advisory (opt-in, `--online`) | High |
 | `PCAT-PERM` | World-readable/writable sensitive files: private keys, `.pem`/`.pfx`/`.p12`, credentials/secrets files | High |
 | `PCAT-ENCRYPT` | Disabled TLS/SSL or encryption flags (`sslmode=disable`, `ssl=false`, plaintext `http://` to a data/auth endpoint) | High |
+
+Text checks read source and config files plus `.md`, `.html`, `.sql` and
+Dockerfiles (`Dockerfile`, `Dockerfile.*`, `*.dockerfile`). Markdown docs
+are read by `PCAT-SECRET` only: a key pasted into a README leaks just by
+being there, but a `sslmode=disable` in a README is an example, not config.
 
 `PCAT-PERM` is a documented no-op on native Windows, since POSIX permission
 bits don't exist there (NTFS uses ACLs instead). Run the scan from WSL for a
@@ -97,8 +103,8 @@ scanner/
   report.py                 Markdown/JSON report rendering
   checks/
     base.py                 Check ABC + make_finding() (pulls from the catalog)
-    secrets.py, env_files.py, pii_logs.py, dependencies.py,
-    permissions.py, encryption.py
+    secrets.py, env_files.py, pii_logs.py, secret_logs.py,
+    dependencies.py, permissions.py, encryption.py
 controls/
   catalog.py                the control mapping: severity, control refs,
                              remediation text, effort estimate per check
@@ -114,5 +120,5 @@ tests/                      pytest suite: one file per check + engine/report
 py -m pytest
 ```
 
-24 tests pass on native Windows; 2 more (real POSIX permission-bit checks)
+45 tests pass on native Windows; 2 more (real POSIX permission-bit checks)
 run under WSL. See `tests/test_permissions.py`.

@@ -43,7 +43,7 @@ class EncryptionAtRestCheck(Check):
 
     def run(self, target: Path) -> list[Finding]:
         findings: list[Finding] = []
-        for path in iter_text_files(target):
+        for path in iter_text_files(target, include_docs=False):
             text = read_text_safe(path)
             if text is None:
                 continue
