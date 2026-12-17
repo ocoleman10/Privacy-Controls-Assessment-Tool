@@ -28,3 +28,39 @@ def test_vulnerable_dependency_check_degrades_quietly_on_network_failure(sample_
 
     findings = VulnerableDependencyCheck(offline=False).run(sample_target)
     assert findings == []
+
+
+def _write(path, text):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+
+
+def test_checks_every_requirements_variant_not_just_the_exact_name(tmp_path):
+    # BVA on the filename: the exact name still counts, the common variants
+    # (suffix after "requirements", and files inside a requirements/ dir)
+    # are now in scope too.
+    for name in [
+        "requirements.txt",
+        "requirements-dev.txt",
+        "requirements_test.txt",
+        "requirements/base.txt",
+    ]:
+        _write(tmp_path / name, "unpinned-pkg\n")
+
+    findings = UnpinnedDependencyCheck().run(tmp_path)
+    assets = sorted(f.affected_asset.replace("\\", "/") for f in findings)
+    assert assets == [
+        "requirements-dev.txt",
+        "requirements.txt",
+        "requirements/base.txt",
+        "requirements_test.txt",
+    ]
+
+
+def test_ignores_files_that_only_look_like_requirements(tmp_path):
+    # Just outside the boundary: wrong extension, extra suffix, or a
+    # different stem that merely contains the word.
+    for name in ["requirements.in", "requirements.txt.bak", "myrequirements.txt", "notes.txt"]:
+        _write(tmp_path / name, "unpinned-pkg\n")
+
+    assert UnpinnedDependencyCheck().run(tmp_path) == []
